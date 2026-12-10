@@ -93,12 +93,15 @@ class MainActivity : Activity() {
     }
 
     private fun showAnalyzer() {
+        history.clear()
+        loadHistory()
         content.removeAllViews()
         val page = baseScreen()
         page.addView(title("Análise estatística"))
         page.addView(label("Leitura visual automática da faixa superior do jogo. A captura exige autorização do Android."))
         val captureStatus = card(prefs.getString("capture_status", "Leitura automática desligada.") ?: "Leitura automática desligada.")
         page.addView(captureStatus, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+        page.addView(card(prefs.getString("auto_pattern_status", "A análise automática começará após reconhecer novas rodadas.") ?: "A análise automática começará após reconhecer novas rodadas."), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
         val capture = Button(this).apply {
             text = "ATIVAR LEITURA AUTOMÁTICA"
             setTextColor(white); setBackgroundColor(green)
