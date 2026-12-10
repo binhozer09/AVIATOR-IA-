@@ -189,13 +189,40 @@ class ScreenAnalyzerService : Service() {
             history.put(value)
             prefs.edit().putString("history", history.toString()).apply()
         }
-        val recent = (0 until history.length()).map { history.getDouble(it) }.takeLast(20)
+        val all = (0 until history.length()).map { history.getDouble(it) }
+        val recent = all.takeLast(20)
         val reached3x = recent.count { it >= 3.0 }
         val rate = if (recent.isEmpty()) 0 else reached3x * 100 / recent.size
-        prefs.edit()
-            .putLong("auto_last_seen", System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val patternFound = hasHistoricalSimilarSequence(all)
+        val editor = prefs.edit()
+            .putLong("auto_last_seen", now)
             .putString("auto_pattern_status", "Análise contínua: ${recent.size} resultados recentes; ${reached3x} chegaram a 3,00x ou mais (${rate}%). Isso descreve o histórico e não prevê a próxima rodada.")
-            .apply()
+        if (patternFound) {
+            editor.putString("pattern_banner_message", "PADRÃO HISTÓRICO DETECTADO  •  Última vela: ${String.format(Locale.US, "%.2f", value)}x")
+                .putLong("pattern_banner_until", now + 6500L)
+                .putString("pattern_banner_note", "Sequência semelhante encontrada em resultados anteriores. Não indica entrada nem prevê a próxima rodada.")
+        }
+        editor.apply()
+    }
+
+    // Compara faixas de multiplicadores, não tenta prever o próximo resultado.
+    private fun hasHistoricalSimilarSequence(values: List<Double>): Boolean {
+        if (values.size < 6) return false
+        fun band(v: Double): Int = when {
+            v < 2.0 -> 0
+            v < 3.0 -> 1
+            v < 5.0 -> 2
+            v < 10.0 -> 3
+            else -> 4
+        }
+        val start = values.size - 3
+        val current = (start until values.size).map { band(values[it]) }
+        for (i in 0 until start - 2) {
+            val previous = (i until i + 3).map { band(values[it]) }
+            if (current == previous) return true
+        }
+        return false
     }
 
     private fun saveStatus(message: String) {
