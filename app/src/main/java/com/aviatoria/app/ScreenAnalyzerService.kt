@@ -13,8 +13,8 @@ import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
 import android.media.ImageReader
-import android.media.MediaProjection
-import android.media.MediaProjectionManager
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -67,7 +67,8 @@ class ScreenAnalyzerService : Service() {
 
         try {
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            projection = manager.getMediaProjection(code, data)
+            val activeProjection = manager.getMediaProjection(code, data)
+            projection = activeProjection
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
@@ -98,10 +99,10 @@ class ScreenAnalyzerService : Service() {
                     try { source.acquireLatestImage()?.close() } catch (_: Exception) {}
                 }
             }, handler)
-            projection!!.registerCallback(object : MediaProjection.Callback() {
+            activeProjection.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() { stopSelf() }
             }, handler)
-            virtualDisplay = projection!!.createVirtualDisplay(
+            virtualDisplay = activeProjection.createVirtualDisplay(
                 "AviatorIA-Capture", width, height, density,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 reader!!.surface, null, handler
