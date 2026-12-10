@@ -11,9 +11,7 @@ import android.webkit.WebViewClient
 import android.widget.*
 import android.graphics.Color
 import android.content.Context
-import android.content.Intent
-import android.media.projection.MediaProjectionManager
-import android.os.Build
+import android.webkit.JavascriptInterface
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
@@ -33,7 +31,8 @@ class MainActivity : Activity() {
     private var overlayStats: TextView? = null
     private var overlayBanner: TextView? = null
     private val overlayRefreshTask = object : Runnable { override fun run() { refreshGameOverlay(); if (selected == "bet") overlayHandler.postDelayed(this, 500) } }
-    private val captureRequestCode = 836
+    private var domReadingEnabled = true
+    private var lastDomMultipliers: List<String>? = null
     private val bg = Color.rgb(12, 16, 25)
     private val panel = Color.rgb(25, 32, 46)
     private val red = Color.rgb(235, 54, 70)
@@ -106,26 +105,20 @@ class MainActivity : Activity() {
         content.removeAllViews()
         val page = baseScreen()
         page.addView(title("Análise estatística"))
-        page.addView(label("Leitura visual automática da faixa superior do jogo. A captura exige autorização do Android."))
-        val captureStatus = card(prefs.getString("capture_status", "Leitura automática desligada.") ?: "Leitura automática desligada.")
+        page.addView(label("Leitura automática do conteúdo do site aberto no WebView. Não grava a tela."))
+        val captureStatus = card(prefs.getString("capture_status", "Leitor do site pronto.") ?: "Leitura automática desligada.")
         page.addView(captureStatus, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
         page.addView(card(prefs.getString("auto_pattern_status", "A análise automática começará após reconhecer novas rodadas.") ?: "A análise automática começará após reconhecer novas rodadas."), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
         val capture = Button(this).apply {
-            text = "ATIVAR LEITURA AUTOMÁTICA"
+            text = "ATIVAR LEITURA DO SITE"
             setTextColor(white); setBackgroundColor(green)
-            setOnClickListener {
-                val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                @Suppress("DEPRECATION") startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
-            }
+            setOnClickListener { domReadingEnabled = true; webView?.let { installDomReader(it) }; captureStatus.text = "Leitor do site ativado." }
         }
         page.addView(capture, LinearLayout.LayoutParams(-1, 50).apply { bottomMargin = 6 })
         val stopCapture = Button(this).apply {
-            text = "PARAR LEITURA AUTOMÁTICA"
+            text = "PARAR LEITURA DO SITE"
             setTextColor(white); setBackgroundColor(Color.DKGRAY)
-            setOnClickListener {
-                stopService(Intent(this@MainActivity, ScreenAnalyzerService::class.java).setAction(ScreenAnalyzerService.ACTION_STOP))
-                captureStatus.text = "Solicitação para parar a leitura enviada."
-            }
+            setOnClickListener { domReadingEnabled = false; captureStatus.text = "Leitor do site pausado." }
         }
         page.addView(stopCapture, LinearLayout.LayoutParams(-1, 46).apply { bottomMargin = 10 })
         val input = EditText(this).apply {
@@ -223,7 +216,13 @@ class MainActivity : Activity() {
             created.settings.loadWithOverviewMode = true
             android.webkit.CookieManager.getInstance().setAcceptCookie(true)
             android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(created, true)
-            created.webViewClient = WebViewClient()
+            created.addJavascriptInterface(DomBridge(), "AviatorDOM")
+            created.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    super.onPageFinished(view, url)
+                    installDomReader(view)
+                }
+            }
             created.webChromeClient = WebChromeClient()
             created.loadUrl("https://www.836bet13.com/?id=290231265")
         }
@@ -268,7 +267,7 @@ class MainActivity : Activity() {
         }
         panelWrap.addView(overlayBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8; bottomMargin = 4 })
         overlayStatus = TextView(this).apply {
-            text = "Leitura desligada — autorize a captura para começar."
+            text = "Leitor do site aguardando os multiplicadores."
             textSize = 11f; setTextColor(muted); setPadding(0, 5, 0, 8)
         }
         panelWrap.addView(overlayStatus)
@@ -295,14 +294,14 @@ class MainActivity : Activity() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply {
             text = "▶  ATIVAR LEITURA"; textSize = 11f; isAllCaps = false
-            setTextColor(white); background = rounded(red, 14); setOnClickListener { requestScreenCapture() }
+            setTextColor(white); background = rounded(red, 14); setOnClickListener { domReadingEnabled = true; webView?.let { installDomReader(it) }; overlayStatus?.text = "Leitor do site ativado." }
         }, LinearLayout.LayoutParams(0, 48, 1f).apply { rightMargin = 5 })
         actions.addView(Button(this).apply {
             text = "■  PARAR"; textSize = 11f; isAllCaps = false
             setTextColor(white); background = rounded(Color.rgb(61, 69, 84), 14)
             setOnClickListener {
-                stopService(Intent(this@MainActivity, ScreenAnalyzerService::class.java).setAction(ScreenAnalyzerService.ACTION_STOP))
-                overlayStatus?.text = "Solicitação para parar a leitura enviada."
+                domReadingEnabled = false
+                overlayStatus?.text = "Leitor do site pausado."
                 overlayHandler.postDelayed({ refreshGameOverlay() }, 500)
             }
         }, LinearLayout.LayoutParams(0, 48, 0.72f).apply { leftMargin = 5 })
@@ -317,14 +316,57 @@ class MainActivity : Activity() {
     private fun rounded(color: Int, radius: Int): android.graphics.drawable.GradientDrawable =
         android.graphics.drawable.GradientDrawable().apply { setColor(color); cornerRadius = radius * resources.displayMetrics.density }
 
-    private fun requestScreenCapture() {
-        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        @Suppress("DEPRECATION") startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
+    private fun installDomReader(view: WebView) {
+        if (!domReadingEnabled) return
+        val script = "(function(){if(window.__aviatorDomReaderInstalled)return;window.__aviatorDomReaderInstalled=true;var last='';function scan(){try{var text=(document.body&&document.body.innerText)?document.body.innerText:'';var re=/([0-9]{1,5}(?:[.,][0-9]{1,2})?)\\\\s*x\\\\b/gi,m,found=[];while((m=re.exec(text))!==null){var v=Number(m[1].replace(',','.'));if(isFinite(v)&&v>=1&&v<=100000)found.push(v.toFixed(2));}var payload=JSON.stringify(found.slice(-40));if(payload!==last){last=payload;if(window.AviatorDOM)AviatorDOM.onMultipliers(payload);}}catch(e){}}scan();if(document.documentElement)new MutationObserver(scan).observe(document.documentElement,{subtree:true,childList:true,characterData:true});setInterval(scan,1200);})();";
+        view.evaluateJavascript(script, null)
+    }
+
+    private inner class DomBridge {
+        @JavascriptInterface fun onMultipliers(json: String) { runOnUiThread { acceptDomMultipliers(json) } }
+    }
+
+    private fun acceptDomMultipliers(json: String) {
+        if (!domReadingEnabled) return
+        val current = try { val a=JSONArray(json); (0 until a.length()).map { String.format(Locale.US, "%.2f", a.getDouble(it)) } } catch (_: Exception) { return }
+        if (current.isEmpty()) return
+        val previous = lastDomMultipliers
+        lastDomMultipliers = current
+        if (previous == null) { prefs.edit().putString("capture_status", "Faixa localizada no conteúdo da página; aguardando novas velas.").apply(); return }
+        var overlap = minOf(previous.size, current.size)
+        while (overlap > 0 && previous.takeLast(overlap) != current.take(overlap)) overlap--
+        val additions = if (overlap > 0) current.drop(overlap) else if (current.lastOrNull() != previous.lastOrNull()) listOf(current.last()) else emptyList()
+        additions.forEach { raw ->
+            val value = raw.toDoubleOrNull() ?: return@forEach
+            if (history.lastOrNull() != value) {
+                history.add(value); if (history.size > 500) history.removeAt(0); saveHistory()
+                val recent = history.takeLast(20)
+                val found = hasSimilarDomSequence(history)
+                val now = System.currentTimeMillis()
+                val editor = prefs.edit().putString("capture_status", "Vela coletada do site: " + fmt(value) + "x.").putLong("auto_last_seen", now)
+                    .putString("auto_pattern_status", "Amostra de " + recent.size + " velas; " + recent.count { it >= 3.0 } + " chegaram a 3,00x ou mais. Estatística histórica, não previsão.")
+                    .putBoolean("pattern_banner_active", false).putLong("pattern_banner_until", 0L)
+                if (found) editor.putString("pattern_banner_message", "PADRÃO HISTÓRICO DETECTADO")
+                    .putString("pattern_banner_last_candle", fmt(value) + "x")
+                    .putString("pattern_banner_note", "Sequência semelhante no histórico; não prevê a próxima rodada.")
+                    .putBoolean("pattern_banner_active", true).putLong("pattern_banner_until", now + 45000L)
+                editor.apply()
+            }
+        }
+        refreshGameOverlay()
+    }
+
+    private fun hasSimilarDomSequence(values: List<Double>): Boolean {
+        if (values.size < 8) return false
+        fun band(v: Double) = when { v < 2 -> 0; v < 3 -> 1; v < 5 -> 2; v < 10 -> 3; else -> 4 }
+        val current = values.takeLast(3).map(::band)
+        for (i in 0 until values.size - 5) if (values.subList(i, i + 3).map(::band) == current) return true
+        return false
     }
 
     private fun refreshGameOverlay() {
         if (selected != "bet") return
-        overlayStatus?.text = prefs.getString("capture_status", "Leitura desligada — autorize a captura para começar.")
+        overlayStatus?.text = prefs.getString("capture_status", "Leitor do site aguardando os multiplicadores.")
         val arr = try { JSONArray(prefs.getString("history", "[]")) } catch (_: Exception) { JSONArray() }
         val values = (0 until arr.length()).map { arr.optDouble(it, 0.0) }.filter { it >= 1.0 }
         overlayLatest?.text = values.lastOrNull()?.let { "${fmt(it)}x" } ?: "--.--x"
@@ -342,22 +384,6 @@ class MainActivity : Activity() {
             overlayBanner?.visibility = View.VISIBLE
         } else {
             overlayBanner?.visibility = View.GONE
-        }
-    }
-
-    @Deprecated("Deprecated in Android")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == captureRequestCode) {
-            if (resultCode == RESULT_OK && data != null) {
-                val serviceIntent = Intent(this, ScreenAnalyzerService::class.java)
-                    .putExtra(ScreenAnalyzerService.EXTRA_RESULT_CODE, resultCode)
-                    .putExtra(ScreenAnalyzerService.EXTRA_RESULT_DATA, data)
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
-                Toast.makeText(this, "Leitura autorizada. Abra a aba SITE 836BET e deixe a faixa visível.", Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(this, "A captura de tela não foi autorizada.", Toast.LENGTH_SHORT).show()
-            }
         }
     }
 
