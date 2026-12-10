@@ -1,0 +1,175 @@
+package com.aviatoria.app
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.*
+import android.graphics.Color
+import android.content.Context
+import org.json.JSONArray
+import java.util.Locale
+import kotlin.math.roundToInt
+
+class MainActivity : Activity() {
+    private val prefs by lazy { getSharedPreferences("aviator_stats", Context.MODE_PRIVATE) }
+    private val history = mutableListOf<Double>()
+    private lateinit var root: LinearLayout
+    private lateinit var content: FrameLayout
+    private var selected = "analyzer"
+    private val bg = Color.rgb(12, 16, 25)
+    private val panel = Color.rgb(25, 32, 46)
+    private val red = Color.rgb(235, 54, 70)
+    private val green = Color.rgb(43, 190, 125)
+    private val white = Color.WHITE
+    private val muted = Color.rgb(165, 176, 193)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        loadHistory()
+        buildShell()
+        showAnalyzer()
+    }
+
+    private fun loadHistory() {
+        try {
+            val arr = JSONArray(prefs.getString("history", "[]"))
+            for (i in 0 until arr.length()) history.add(arr.getDouble(i))
+        } catch (_: Exception) { history.clear() }
+    }
+
+    private fun saveHistory() {
+        val arr = JSONArray()
+        history.forEach { arr.put(it) }
+        prefs.edit().putString("history", arr.toString()).apply()
+    }
+
+    private fun buildShell() {
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        val header = TextView(this).apply {
+            text = "AVIATOR IA"; textSize = 22f; setTextColor(white); gravity = Gravity.CENTER_VERTICAL
+            setPadding(20, 18, 16, 18); setBackgroundColor(Color.rgb(18, 23, 35))
+        }
+        root.addView(header)
+        content = FrameLayout(this)
+        root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Color.rgb(18,23,35)) }
+        nav.addView(navButton("ANALISADOR") { selected = "analyzer"; showAnalyzer() }, LinearLayout.LayoutParams(0, 58, 1f))
+        nav.addView(navButton("836BET") { selected = "bet"; showBet() }, LinearLayout.LayoutParams(0, 58, 1f))
+        root.addView(nav)
+        setContentView(root)
+    }
+
+    private fun navButton(label: String, action: () -> Unit) = Button(this).apply {
+        text = label; textSize = 12f; setTextColor(white); setBackgroundColor(Color.TRANSPARENT); setOnClickListener { action() }
+    }
+
+    private fun baseScreen(): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(16, 16, 16, 20); setBackgroundColor(bg)
+        }
+    }
+
+    private fun title(text: String) = TextView(this).apply {
+        this.text = text; textSize = 20f; setTextColor(white); setPadding(0, 4, 0, 12)
+    }
+
+    private fun label(text: String) = TextView(this).apply {
+        this.text = text; textSize = 14f; setTextColor(muted); setPadding(0, 5, 0, 5)
+    }
+
+    private fun card(text: String): TextView = TextView(this).apply {
+        this.text = text; textSize = 15f; setTextColor(white); setPadding(14, 14, 14, 14)
+        setBackgroundColor(panel)
+    }
+
+    private fun showAnalyzer() {
+        content.removeAllViews()
+        val page = baseScreen()
+        page.addView(title("Análise estatística"))
+        page.addView(label("Registre os multiplicadores observados para atualizar os cálculos."))
+        val input = EditText(this).apply {
+            hint = "Ex.: 2,45"; setHintTextColor(muted); setTextColor(white); textSize = 18f
+            setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setPadding(14, 12, 14, 12); setBackgroundColor(panel)
+        }
+        page.addView(input, LinearLayout.LayoutParams(-1, 54))
+        val add = Button(this).apply {
+            text = "ADICIONAR RESULTADO"; setTextColor(white); setBackgroundColor(red)
+            setOnClickListener {
+                val value = input.text.toString().trim().replace(',', '.').toDoubleOrNull()
+                if (value == null || value < 1.0 || value > 1_000_000.0) {
+                    Toast.makeText(this@MainActivity, "Digite um multiplicador válido (mínimo 1,00x).", Toast.LENGTH_SHORT).show()
+                } else {
+                    history.add(value); if (history.size > 500) history.removeAt(0)
+                    saveHistory(); input.text.clear(); showAnalyzer()
+                    Toast.makeText(this@MainActivity, "Resultado registrado.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        page.addView(add, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 10; bottomMargin = 14 })
+        val last = history.takeLast(100)
+        val average = if (last.isEmpty()) 0.0 else last.average()
+        val high = last.count { it >= 10.0 }
+        val low = last.count { it < 2.0 }
+        val stats = "Rodadas registradas: ${history.size}\nMédia das últimas 100: ${fmt(average)}x\nAbaixo de 2,00x: $low\nA partir de 10,00x: $high"
+        page.addView(card(stats), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+        page.addView(title("Últimos resultados"))
+        val recent = history.takeLast(30).asReversed()
+        if (recent.isEmpty()) page.addView(label("Nenhum resultado registrado ainda."))
+        else {
+            val grid = TextView(this).apply {
+                text = recent.mapIndexed { i, v -> "${i + 1}. ${fmt(v)}x" }.chunked(3).joinToString("\n") { it.joinToString("      ") }
+                textSize = 15f; setTextColor(white); setPadding(14, 14, 14, 14); setBackgroundColor(panel)
+            }
+            page.addView(grid)
+        }
+        val clear = Button(this).apply {
+            text = "LIMPAR HISTÓRICO"; setTextColor(white); setBackgroundColor(Color.DKGRAY)
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Apagar histórico?")
+                    .setMessage("Todos os multiplicadores salvos neste aparelho serão removidos.")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Apagar") { _, _ -> history.clear(); saveHistory(); showAnalyzer() }
+                    .show()
+            }
+        }
+        page.addView(clear, LinearLayout.LayoutParams(-1, 48).apply { topMargin = 14 })
+        page.addView(label("Aviso: estatísticas históricas não preveem a próxima rodada. Cada rodada é independente."))
+        val scroll = ScrollView(this); scroll.addView(page); content.addView(scroll)
+    }
+
+    private fun fmt(v: Double) = String.format(Locale.US, "%.2f", v)
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showBet() {
+        content.removeAllViews()
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        val info = TextView(this).apply {
+            text = "836BET • A navegação ocorre no site oficial. O analisador não lê dados privados nem interfere nos resultados."
+            setTextColor(muted); textSize = 12f; setPadding(12, 8, 12, 8); setBackgroundColor(panel)
+        }
+        layout.addView(info)
+        val web = WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.javaScriptCanOpenWindowsAutomatically = false
+        web.settings.setSupportMultipleWindows(false)
+        web.webViewClient = WebViewClient()
+        web.webChromeClient = WebChromeClient()
+        web.loadUrl("https://www.836bet13.com/?id=290231265")
+        layout.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        content.addView(layout)
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onBackPressed() {
+        if (selected == "bet") { selected = "analyzer"; showAnalyzer() }
+        else super.onBackPressed()
+    }
+}
