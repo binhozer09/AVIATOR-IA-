@@ -31,6 +31,8 @@ class MainActivity : Activity() {
     private var overlayStatus: TextView? = null
     private var overlayLatest: TextView? = null
     private var overlayStats: TextView? = null
+    private var overlayBanner: TextView? = null
+    private val overlayRefreshTask = object : Runnable { override fun run() { refreshGameOverlay(); if (selected == "bet") overlayHandler.postDelayed(this, 500) } }
     private val captureRequestCode = 836
     private val bg = Color.rgb(12, 16, 25)
     private val panel = Color.rgb(25, 32, 46)
@@ -330,10 +332,13 @@ class MainActivity : Activity() {
         val high = recent.count { it >= 3.0 }
         overlayStats?.text = "${values.size} salvas  •  $high/20 ≥ 3x"
         val until = prefs.getLong("pattern_banner_until", 0L)
-        if (until > System.currentTimeMillis()) {
+        val active = prefs.getBoolean("pattern_banner_active", false)
+        if (active && until > System.currentTimeMillis()) {
             val message = prefs.getString("pattern_banner_message", "PADRÃO HISTÓRICO DETECTADO") ?: "PADRÃO HISTÓRICO DETECTADO"
-            val note = prefs.getString("pattern_banner_note", "Sem previsão de próxima rodada.") ?: "Sem previsão de próxima rodada."
-            overlayBanner?.text = "$message\n$note"
+            val candle = prefs.getString("pattern_banner_last_candle", "--.--x") ?: "--.--x"
+            val note = prefs.getString("pattern_banner_note", "Análise histórica, não previsão.") ?: "Análise histórica, não previsão."
+            val seconds = ((until - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0)
+            overlayBanner?.text = "$message\nÚltima vela reconhecida: $candle\n$note\nExpira em ${seconds}s ou quando a próxima vela for reconhecida."
             overlayBanner?.visibility = View.VISIBLE
         } else {
             overlayBanner?.visibility = View.GONE
