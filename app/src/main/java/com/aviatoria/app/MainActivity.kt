@@ -318,7 +318,44 @@ class MainActivity : Activity() {
 
     private fun installDomReader(view: WebView) {
         if (!domReadingEnabled) return
-        val script = "(function(){if(window.__aviatorDomReaderInstalled)return;window.__aviatorDomReaderInstalled=true;var last='';function scan(){try{var text=(document.body&&document.body.innerText)?document.body.innerText:'';var re=/([0-9]{1,5}(?:[.,][0-9]{1,2})?)\\\\s*x\\\\b/gi,m,found=[];while((m=re.exec(text))!==null){var v=Number(m[1].replace(',','.'));if(isFinite(v)&&v>=1&&v<=100000)found.push(v.toFixed(2));}var payload=JSON.stringify(found.slice(-40));if(payload!==last){last=payload;if(window.AviatorDOM)AviatorDOM.onMultipliers(payload);}}catch(e){}}scan();if(document.documentElement)new MutationObserver(scan).observe(document.documentElement,{subtree:true,childList:true,characterData:true});setInterval(scan,1200);})();";
+        val script = """(function(){
+          if(window.__aviatorDomReaderInstalled)return;
+          window.__aviatorDomReaderInstalled=true;
+          var last='';
+          function readCandidate(root){
+            var re=/([0-9]{1,5}(?:[.,][0-9]{1,2})?)\\s*x\\b/gi;
+            var text=root.innerText||root.textContent||'',m,vals=[];
+            while((m=re.exec(text))!==null){
+              var v=Number(m[1].replace(',','.'));
+              if(isFinite(v)&&v>=1&&v<=100000) vals.push(v.toFixed(2));
+            }
+            return vals;
+          }
+          function scan(){
+            try{
+              var roots=Array.from(document.querySelectorAll('div,ul,ol,section,article,li'));
+              var best=null,bestScore=Infinity,bestVals=[];
+              roots.forEach(function(el){
+                var t=el.innerText||'';
+                if(t.length<12||t.length>900)return;
+                var vals=readCandidate(el);
+                if(vals.length<3)return;
+                var score=t.length + Math.abs(vals.length-12)*8;
+                if(score<bestScore){best=el;bestScore=score;bestVals=vals;}
+              });
+              if(!best){
+                document.querySelectorAll('iframe').forEach(function(frame){
+                  try{var d=frame.contentDocument;if(d){var candidates=Array.from(d.querySelectorAll('div,ul,ol,section,li'));candidates.forEach(function(el){var t=el.innerText||'';var vals=readCandidate(el);if(t.length>=12&&t.length<=900&&vals.length>=3&&t.length<bestScore){best=el;bestScore=t.length;bestVals=vals;}});}}catch(e){}
+                });
+              }
+              var payload=JSON.stringify(bestVals.slice(-40));
+              if(payload!==last){last=payload;if(window.AviatorDOM)AviatorDOM.onMultipliers(payload);}
+            }catch(e){}
+          }
+          scan();
+          if(document.documentElement)new MutationObserver(scan).observe(document.documentElement,{subtree:true,childList:true,characterData:true});
+          setInterval(scan,1500);
+        })();"""
         view.evaluateJavascript(script, null)
     }
 
