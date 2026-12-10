@@ -232,6 +232,8 @@ class MainActivity : Activity() {
         layer.addView(buildGameOverlay(), FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         content.addView(layer, FrameLayout.LayoutParams(-1, -1))
         refreshGameOverlay()
+        overlayHandler.removeCallbacks(overlayRefreshTask)
+        overlayHandler.postDelayed(overlayRefreshTask, 700)
     }
 
     private fun buildGameOverlay(): View {
@@ -253,6 +255,16 @@ class MainActivity : Activity() {
             text = "● AO VIVO"; textSize = 10f; setTextColor(green); setTypeface(null, android.graphics.Typeface.BOLD)
         })
         panelWrap.addView(top)
+        overlayBanner = TextView(this).apply {
+            text = ""
+            textSize = 13f
+            setTextColor(Color.rgb(255, 245, 220))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(12, 11, 12, 11)
+            background = rounded(Color.rgb(125, 79, 12), 12)
+            visibility = View.GONE
+        }
+        panelWrap.addView(overlayBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8; bottomMargin = 4 })
         overlayStatus = TextView(this).apply {
             text = "Leitura desligada — autorize a captura para começar."
             textSize = 11f; setTextColor(muted); setPadding(0, 5, 0, 8)
@@ -317,6 +329,15 @@ class MainActivity : Activity() {
         val recent = values.takeLast(20)
         val high = recent.count { it >= 3.0 }
         overlayStats?.text = "${values.size} salvas  •  $high/20 ≥ 3x"
+        val until = prefs.getLong("pattern_banner_until", 0L)
+        if (until > System.currentTimeMillis()) {
+            val message = prefs.getString("pattern_banner_message", "PADRÃO HISTÓRICO DETECTADO") ?: "PADRÃO HISTÓRICO DETECTADO"
+            val note = prefs.getString("pattern_banner_note", "Sem previsão de próxima rodada.") ?: "Sem previsão de próxima rodada."
+            overlayBanner?.text = "$message\n$note"
+            overlayBanner?.visibility = View.VISIBLE
+        } else {
+            overlayBanner?.visibility = View.GONE
+        }
     }
 
     @Deprecated("Deprecated in Android")
@@ -348,6 +369,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        overlayHandler.removeCallbacks(overlayRefreshTask)
         (webView?.parent as? android.view.ViewGroup)?.removeView(webView)
         webView?.destroy()
         webView = null
