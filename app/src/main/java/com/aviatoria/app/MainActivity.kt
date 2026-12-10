@@ -20,7 +20,8 @@ class MainActivity : Activity() {
     private val history = mutableListOf<Double>()
     private lateinit var root: LinearLayout
     private lateinit var content: FrameLayout
-    private var selected = "analyzer"
+    private var selected = "bet"
+    private var webView: WebView? = null
     private val bg = Color.rgb(12, 16, 25)
     private val panel = Color.rgb(25, 32, 46)
     private val red = Color.rgb(235, 54, 70)
@@ -32,7 +33,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         loadHistory()
         buildShell()
-        showAnalyzer()
+        showBet()
     }
 
     private fun loadHistory() {
@@ -58,8 +59,8 @@ class MainActivity : Activity() {
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Color.rgb(18,23,35)) }
+        nav.addView(navButton("SITE 836BET") { selected = "bet"; showBet() }, LinearLayout.LayoutParams(0, 58, 1f))
         nav.addView(navButton("ANALISADOR") { selected = "analyzer"; showAnalyzer() }, LinearLayout.LayoutParams(0, 58, 1f))
-        nav.addView(navButton("836BET") { selected = "bet"; showBet() }, LinearLayout.LayoutParams(0, 58, 1f))
         root.addView(nav)
         setContentView(root)
     }
@@ -149,27 +150,42 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun showBet() {
         content.removeAllViews()
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
-        val info = TextView(this).apply {
-            text = "836BET • A navegação ocorre no site oficial. O analisador não lê dados privados nem interfere nos resultados."
-            setTextColor(muted); textSize = 12f; setPadding(12, 8, 12, 8); setBackgroundColor(panel)
+        val web = webView ?: WebView(this).also { created ->
+            webView = created
+            created.settings.javaScriptEnabled = true
+            created.settings.domStorageEnabled = true
+            created.settings.javaScriptCanOpenWindowsAutomatically = true
+            created.settings.setSupportMultipleWindows(false)
+            created.settings.loadsImagesAutomatically = true
+            created.settings.useWideViewPort = true
+            created.settings.loadWithOverviewMode = true
+            android.webkit.CookieManager.getInstance().setAcceptCookie(true)
+            android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(created, true)
+            created.webViewClient = WebViewClient()
+            created.webChromeClient = WebChromeClient()
+            created.loadUrl("https://www.836bet13.com/?id=290231265")
         }
-        layout.addView(info)
-        val web = WebView(this)
-        web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true
-        web.settings.javaScriptCanOpenWindowsAutomatically = false
-        web.settings.setSupportMultipleWindows(false)
-        web.webViewClient = WebViewClient()
-        web.webChromeClient = WebChromeClient()
-        web.loadUrl("https://www.836bet13.com/?id=290231265")
-        layout.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
-        content.addView(layout)
+        // Reutiliza a mesma página para preservar login, cookies e navegação.
+        (web.parent as? android.view.ViewGroup)?.removeView(web)
+        content.addView(web, FrameLayout.LayoutParams(-1, -1))
     }
 
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
-        if (selected == "bet") { selected = "analyzer"; showAnalyzer() }
-        else super.onBackPressed()
+        if (selected == "bet" && webView?.canGoBack() == true) {
+            webView?.goBack()
+        } else if (selected == "analyzer") {
+            selected = "bet"
+            showBet()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    override fun onDestroy() {
+        (webView?.parent as? android.view.ViewGroup)?.removeView(webView)
+        webView?.destroy()
+        webView = null
+        super.onDestroy()
     }
 }
