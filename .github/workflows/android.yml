@@ -1,4 +1,4 @@
-name: Android APK
+name: Android APK # Screen OCR build
 on:
   workflow_dispatch:
   push:
