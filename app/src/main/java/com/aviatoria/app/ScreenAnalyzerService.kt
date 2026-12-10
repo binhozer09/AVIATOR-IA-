@@ -95,14 +95,14 @@ class ScreenAnalyzerService : Service() {
                     try { source.acquireLatestImage()?.close() } catch (_: Exception) {}
                 }
             }, handler)
+            projection!!.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() { stopSelf() }
+            }, handler)
             virtualDisplay = projection!!.createVirtualDisplay(
                 "AviatorIA-Capture", width, height, density,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 reader!!.surface, null, handler
             )
-            projection!!.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() { stopSelf() }
-            }, handler)
             saveStatus("Leitura ativa. Abra o jogo e mantenha a faixa de multiplicadores visível.")
         } catch (e: Exception) {
             saveStatus("Não foi possível iniciar a captura: ${e.message ?: "erro do Android"}.")
