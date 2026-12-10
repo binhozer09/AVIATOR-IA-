@@ -333,7 +333,7 @@ class MainActivity : Activity() {
             return r.width>0 && r.height>0 && st.display!=='none' && st.visibility!=='hidden' && Number(st.opacity)!==0;
           }
           function extract(text){
-            var re=/([0-9]{1,5}(?:[.,][0-9]{1,2})?)\\s*x\\b/gi, m, out=[];
+            var re=/([0-9]{1,5}(?:[.,][0-9]{1,2})?)\s*x\b/gi, m, out=[];
             while((m=re.exec(text))!==null){
               var n=Number(m[1].replace(',','.'));
               if(Number.isFinite(n) && n>=1 && n<=100000) out.push(n.toFixed(2));
