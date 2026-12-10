@@ -14,6 +14,8 @@ import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import org.json.JSONArray
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -25,6 +27,10 @@ class MainActivity : Activity() {
     private lateinit var content: FrameLayout
     private var selected = "bet"
     private var webView: WebView? = null
+    private val overlayHandler = Handler(Looper.getMainLooper())
+    private var overlayStatus: TextView? = null
+    private var overlayLatest: TextView? = null
+    private var overlayStats: TextView? = null
     private val captureRequestCode = 836
     private val bg = Color.rgb(12, 16, 25)
     private val panel = Color.rgb(25, 32, 46)
@@ -221,7 +227,96 @@ class MainActivity : Activity() {
         }
         // Reutiliza a mesma página para preservar login, cookies e navegação.
         (web.parent as? android.view.ViewGroup)?.removeView(web)
-        content.addView(web, FrameLayout.LayoutParams(-1, -1))
+        val layer = FrameLayout(this)
+        layer.addView(web, FrameLayout.LayoutParams(-1, -1))
+        layer.addView(buildGameOverlay(), FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        content.addView(layer, FrameLayout.LayoutParams(-1, -1))
+        refreshGameOverlay()
+    }
+
+    private fun buildGameOverlay(): View {
+        val panelWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14, 12, 14, 12)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(245, 15, 20, 31))
+                cornerRadius = 22f * resources.displayMetrics.density
+                setStroke((1 * resources.displayMetrics.density).roundToInt(), Color.rgb(67, 77, 96))
+            }
+            elevation = 12f * resources.displayMetrics.density
+        }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(TextView(this).apply {
+            text = "AVIATOR IA  •  ANALISADOR"; textSize = 13f; setTextColor(white); setTypeface(null, android.graphics.Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(TextView(this).apply {
+            text = "● AO VIVO"; textSize = 10f; setTextColor(green); setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        panelWrap.addView(top)
+        overlayStatus = TextView(this).apply {
+            text = "Leitura desligada — autorize a captura para começar."
+            textSize = 11f; setTextColor(muted); setPadding(0, 5, 0, 8)
+        }
+        panelWrap.addView(overlayStatus)
+        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 4, 0, 8) }
+        val latestCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(12, 8, 8, 8); background = rounded(Color.rgb(32, 39, 54), 14)
+        }
+        latestCard.addView(TextView(this).apply { text = "ÚLTIMO MULTIPLICADOR"; textSize = 9f; setTextColor(muted) })
+        overlayLatest = TextView(this).apply {
+            text = "--.--x"; textSize = 23f; setTextColor(Color.rgb(255, 190, 75)); setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        latestCard.addView(overlayLatest)
+        metrics.addView(latestCard, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 6 })
+        val statsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(12, 8, 8, 8); background = rounded(Color.rgb(32, 39, 54), 14)
+        }
+        statsCard.addView(TextView(this).apply { text = "AMOSTRA RECENTE"; textSize = 9f; setTextColor(muted) })
+        overlayStats = TextView(this).apply {
+            text = "0 salvas  •  0/20 ≥ 3x"; textSize = 13f; setTextColor(white); setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        statsCard.addView(overlayStats)
+        metrics.addView(statsCard, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 6 })
+        panelWrap.addView(metrics)
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(Button(this).apply {
+            text = "▶  ATIVAR LEITURA"; textSize = 11f; isAllCaps = false
+            setTextColor(white); background = rounded(red, 14); setOnClickListener { requestScreenCapture() }
+        }, LinearLayout.LayoutParams(0, 48, 1f).apply { rightMargin = 5 })
+        actions.addView(Button(this).apply {
+            text = "■  PARAR"; textSize = 11f; isAllCaps = false
+            setTextColor(white); background = rounded(Color.rgb(61, 69, 84), 14)
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, ScreenAnalyzerService::class.java).setAction(ScreenAnalyzerService.ACTION_STOP))
+                overlayStatus?.text = "Solicitação para parar a leitura enviada."
+                overlayHandler.postDelayed({ refreshGameOverlay() }, 500)
+            }
+        }, LinearLayout.LayoutParams(0, 48, 0.72f).apply { leftMargin = 5 })
+        panelWrap.addView(actions)
+        panelWrap.addView(TextView(this).apply {
+            text = "Padrões históricos são descritivos; não prevêem a próxima rodada."
+            textSize = 9f; setTextColor(Color.rgb(135, 147, 166)); gravity = Gravity.CENTER; setPadding(0, 7, 0, 0)
+        })
+        return panelWrap
+    }
+
+    private fun rounded(color: Int, radius: Int): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply { setColor(color); cornerRadius = radius * resources.displayMetrics.density }
+
+    private fun requestScreenCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        @Suppress("DEPRECATION") startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
+    }
+
+    private fun refreshGameOverlay() {
+        if (selected != "bet") return
+        overlayStatus?.text = prefs.getString("capture_status", "Leitura desligada — autorize a captura para começar.")
+        val arr = try { JSONArray(prefs.getString("history", "[]")) } catch (_: Exception) { JSONArray() }
+        val values = (0 until arr.length()).map { arr.optDouble(it, 0.0) }.filter { it >= 1.0 }
+        overlayLatest?.text = values.lastOrNull()?.let { "${fmt(it)}x" } ?: "--.--x"
+        val recent = values.takeLast(20)
+        val high = recent.count { it >= 3.0 }
+        overlayStats?.text = "${values.size} salvas  •  $high/20 ≥ 3x"
     }
 
     @Deprecated("Deprecated in Android")
