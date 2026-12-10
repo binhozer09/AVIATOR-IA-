@@ -173,7 +173,13 @@ class ScreenAnalyzerService : Service() {
             history.put(value)
             prefs.edit().putString("history", history.toString()).apply()
         }
-        prefs.edit().putLong("auto_last_seen", System.currentTimeMillis()).apply()
+        val recent = (0 until history.length()).map { history.getDouble(it) }.takeLast(20)
+        val reached3x = recent.count { it >= 3.0 }
+        val rate = if (recent.isEmpty()) 0 else reached3x * 100 / recent.size
+        prefs.edit()
+            .putLong("auto_last_seen", System.currentTimeMillis())
+            .putString("auto_pattern_status", "Análise contínua: ${recent.size} resultados recentes; ${reached3x} chegaram a 3,00x ou mais (${rate}%). Isso descreve o histórico e não prevê a próxima rodada.")
+            .apply()
     }
 
     private fun saveStatus(message: String) {
