@@ -314,45 +314,86 @@ class MainActivity : Activity() {
     private fun rounded(color: Int, radius: Int): android.graphics.drawable.GradientDrawable =
         android.graphics.drawable.GradientDrawable().apply { setColor(color); cornerRadius = radius * resources.displayMetrics.density }
 
+    @SuppressLint("JavascriptInterface")
     private fun installDomReader(view: WebView) {
         if (!domReadingEnabled) return
+        // Leitura exclusivamente do DOM acessível. Não tenta fingir leitura de canvas
+        // nem atravessar iframes de outra origem: nesses casos informa a limitação.
         val script = """(function(){
-          if(window.__aviatorDomReaderInstalled)return;
-          window.__aviatorDomReaderInstalled=true;
-          var last='';
-          function readCandidate(root){
-            var re=/([0-9]{1,5}(?:[.,][0-9]{1,2})?)\\s*x\\b/gi;
-            var text=root.innerText||root.textContent||'',m,vals=[];
+          if(window.__aviatorDomReaderInstalled) return;
+          window.__aviatorDomReaderInstalled = true;
+          var lastSent = '';
+          var lastCandidate = '';
+          var stableCount = 0;
+          var scanQueued = false;
+          var lastScan = 0;
+          function visible(el){
+            if(!el || !el.getBoundingClientRect) return false;
+            var r=el.getBoundingClientRect(), st=getComputedStyle(el);
+            return r.width>0 && r.height>0 && st.display!=='none' && st.visibility!=='hidden' && Number(st.opacity)!==0;
+          }
+          function extract(text){
+            var re=/([0-9]{1,5}(?:[.,][0-9]{1,2})?)\\s*x\\b/gi, m, out=[];
             while((m=re.exec(text))!==null){
-              var v=Number(m[1].replace(',','.'));
-              if(isFinite(v)&&v>=1&&v<=100000) vals.push(v.toFixed(2));
+              var n=Number(m[1].replace(',','.'));
+              if(Number.isFinite(n) && n>=1 && n<=100000) out.push(n.toFixed(2));
             }
-            return vals;
+            return out;
           }
           function scan(){
+            scanQueued=false;
+            var now=Date.now();
+            if(now-lastScan<900) return;
+            lastScan=now;
             try{
-              var roots=Array.from(document.querySelectorAll('div,ul,ol,section,article,li'));
-              var best=null,bestScore=Infinity,bestVals=[];
-              roots.forEach(function(el){
-                var t=el.innerText||'';
-                if(t.length<12||t.length>900)return;
-                var vals=readCandidate(el);
-                if(vals.length<3)return;
-                var score=t.length + Math.abs(vals.length-12)*8;
+              var nodes=document.querySelectorAll('[class],[id],[data-testid],[aria-label],li');
+              var best=null, bestScore=Infinity, bestVals=[];
+              for(var i=0;i<nodes.length;i++){
+                var el=nodes[i];
+                if(!visible(el)) continue;
+                // Só considera regiões pequenas e visíveis; evita ler o texto inteiro da página.
+                var txt=(el.innerText||el.textContent||'').trim();
+                if(txt.length<8 || txt.length>650) continue;
+                var vals=extract(txt);
+                if(vals.length<3 || vals.length>45) continue;
+                // Prefere o menor contêiner que contenha uma lista de resultados.
+                var score=txt.length + Math.abs(vals.length-12)*5;
                 if(score<bestScore){best=el;bestScore=score;bestVals=vals;}
-              });
-              if(!best){
-                document.querySelectorAll('iframe').forEach(function(frame){
-                  try{var d=frame.contentDocument;if(d){var candidates=Array.from(d.querySelectorAll('div,ul,ol,section,li'));candidates.forEach(function(el){var t=el.innerText||'';var vals=readCandidate(el);if(t.length>=12&&t.length<=900&&vals.length>=3&&t.length<bestScore){best=el;bestScore=t.length;bestVals=vals;}});}}catch(e){}
-                });
               }
-              var payload=JSON.stringify(bestVals.slice(-40));
-              if(payload!==last){last=payload;if(window.AviatorDOM)AviatorDOM.onMultipliers(payload);}
-            }catch(e){}
+              var frames=document.querySelectorAll('iframe').length;
+              var canvases=document.querySelectorAll('canvas').length;
+              if(!best){
+                var reason=frames>0
+                  ? 'Não encontrei multiplicadores no DOM principal. O jogo pode estar dentro de iframe; conteúdo de outra origem não pode ser lido pelo JavaScript da página.'
+                  : (canvases>0
+                    ? 'Não encontrei multiplicadores em texto. A área do jogo parece usar canvas; o leitor DOM não consegue extrair texto desenhado no canvas.'
+                    : 'Página carregada, mas ainda não encontrei uma lista legível de multiplicadores.');
+                if(window.AviatorDOM) AviatorDOM.onDiagnostic(reason+' Iframes: '+frames+'; canvas: '+canvases+'.');
+                lastCandidate=''; stableCount=0;
+                return;
+              }
+              var signature=JSON.stringify(bestVals);
+              if(signature===lastCandidate) stableCount++; else {lastCandidate=signature;stableCount=1;}
+              if(stableCount<2) return; // exige duas leituras iguais para evitar texto transitório
+              if(signature!==lastSent){
+                lastSent=signature;
+                if(window.AviatorDOM) AviatorDOM.onMultipliers(signature);
+                if(window.AviatorDOM) AviatorDOM.onDiagnostic('Lista de multiplicadores detectada no DOM e validada em duas leituras.');
+              }
+            }catch(err){
+              if(window.AviatorDOM) AviatorDOM.onDiagnostic('Falha ao inspecionar o DOM: '+String(err).slice(0,140));
+            }
+          }
+          function queueScan(){
+            if(scanQueued) return;
+            scanQueued=true;
+            setTimeout(scan,350);
           }
           scan();
-          if(document.documentElement)new MutationObserver(scan).observe(document.documentElement,{subtree:true,childList:true,characterData:true});
-          setInterval(scan,1500);
+          if(document.documentElement){
+            new MutationObserver(queueScan).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','aria-label']});
+          }
+          setInterval(scan,1300);
         })();"""
         view.evaluateJavascript(script, null)
     }
