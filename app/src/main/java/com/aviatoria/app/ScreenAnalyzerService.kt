@@ -194,14 +194,19 @@ class ScreenAnalyzerService : Service() {
         val reached3x = recent.count { it >= 3.0 }
         val rate = if (recent.isEmpty()) 0 else reached3x * 100 / recent.size
         val now = System.currentTimeMillis()
+        // A new recognized multiplier ends the previous alert.
         val patternFound = hasHistoricalSimilarSequence(all)
         val editor = prefs.edit()
+            .putBoolean("pattern_banner_active", false)
+            .putLong("pattern_banner_until", 0L)
             .putLong("auto_last_seen", now)
             .putString("auto_pattern_status", "Análise contínua: ${recent.size} resultados recentes; ${reached3x} chegaram a 3,00x ou mais (${rate}%). Isso descreve o histórico e não prevê a próxima rodada.")
         if (patternFound) {
-            editor.putString("pattern_banner_message", "PADRÃO HISTÓRICO DETECTADO  •  Última vela: ${String.format(Locale.US, "%.2f", value)}x")
-                .putLong("pattern_banner_until", now + 6500L)
-                .putString("pattern_banner_note", "Sequência semelhante encontrada em resultados anteriores. Não indica entrada nem prevê a próxima rodada.")
+            editor.putString("pattern_banner_message", "PADRÃO HISTÓRICO DETECTADO")
+                .putString("pattern_banner_last_candle", String.format(Locale.US, "%.2f", value) + "x")
+                .putBoolean("pattern_banner_active", true)
+                .putLong("pattern_banner_until", now + 45000L)
+                .putString("pattern_banner_note", "Sequência semelhante no histórico. Isto não é previsão nem indicação de aposta.")
         }
         editor.apply()
     }
