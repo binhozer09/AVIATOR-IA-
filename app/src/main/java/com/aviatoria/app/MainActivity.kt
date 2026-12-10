@@ -80,7 +80,35 @@ class MainActivity : Activity() {
         text = label; textSize = 12f; setTextColor(white); setBackgroundColor(Color.TRANSPARENT); setOnClickListener { action() }
     }
 
-    private fun baseScreen(): LinearLayout {
+
+    private fun actionButton(label: String, color: Int, action: () -> Unit): Button {
+        val density = resources.displayMetrics.density
+        val shape = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 16f * density
+            setColor(color)
+            setStroke((1.2f * density).roundToInt(), Color.argb(95, 255, 255, 255))
+        }
+        val ripple = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(Color.argb(55, 255, 255, 255)),
+            shape, null
+        )
+        return Button(this).apply {
+            text = label
+            textSize = 13f
+            isAllCaps = false
+            letterSpacing = 0.035f
+            setTextColor(white)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+            minHeight = (54 * density).roundToInt()
+            setPadding((18*density).roundToInt(), 0, (18*density).roundToInt(), 0)
+            background = ripple
+            stateListAnimator = null
+            elevation = 5f * density
+            setOnClickListener { action() }
+        }
+    }
+\n    private fun baseScreen(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(16, 16, 16, 20); setBackgroundColor(bg)
         }
