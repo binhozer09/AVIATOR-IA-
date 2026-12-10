@@ -11,6 +11,9 @@ import android.webkit.WebViewClient
 import android.widget.*
 import android.graphics.Color
 import android.content.Context
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import org.json.JSONArray
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -22,6 +25,7 @@ class MainActivity : Activity() {
     private lateinit var content: FrameLayout
     private var selected = "bet"
     private var webView: WebView? = null
+    private val captureRequestCode = 836
     private val bg = Color.rgb(12, 16, 25)
     private val panel = Color.rgb(25, 32, 46)
     private val red = Color.rgb(235, 54, 70)
@@ -92,7 +96,27 @@ class MainActivity : Activity() {
         content.removeAllViews()
         val page = baseScreen()
         page.addView(title("Análise estatística"))
-        page.addView(label("Registre os multiplicadores observados para atualizar os cálculos."))
+        page.addView(label("Leitura visual automática da faixa superior do jogo. A captura exige autorização do Android."))
+        val captureStatus = card(prefs.getString("capture_status", "Leitura automática desligada.") ?: "Leitura automática desligada.")
+        page.addView(captureStatus, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+        val capture = Button(this).apply {
+            text = "ATIVAR LEITURA AUTOMÁTICA"
+            setTextColor(white); setBackgroundColor(green)
+            setOnClickListener {
+                val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                @Suppress("DEPRECATION") startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
+            }
+        }
+        page.addView(capture, LinearLayout.LayoutParams(-1, 50).apply { bottomMargin = 6 })
+        val stopCapture = Button(this).apply {
+            text = "PARAR LEITURA AUTOMÁTICA"
+            setTextColor(white); setBackgroundColor(Color.DKGRAY)
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, ScreenAnalyzerService::class.java).setAction(ScreenAnalyzerService.ACTION_STOP))
+                captureStatus.text = "Solicitação para parar a leitura enviada."
+            }
+        }
+        page.addView(stopCapture, LinearLayout.LayoutParams(-1, 46).apply { bottomMargin = 10 })
         val input = EditText(this).apply {
             hint = "Ex.: 2,45"; setHintTextColor(muted); setTextColor(white); textSize = 18f
             setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -195,6 +219,22 @@ class MainActivity : Activity() {
         // Reutiliza a mesma página para preservar login, cookies e navegação.
         (web.parent as? android.view.ViewGroup)?.removeView(web)
         content.addView(web, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == captureRequestCode) {
+            if (resultCode == RESULT_OK && data != null) {
+                val serviceIntent = Intent(this, ScreenAnalyzerService::class.java)
+                    .putExtra(ScreenAnalyzerService.EXTRA_RESULT_CODE, resultCode)
+                    .putExtra(ScreenAnalyzerService.EXTRA_RESULT_DATA, data)
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+                Toast.makeText(this, "Leitura autorizada. Abra a aba SITE 836BET e deixe a faixa visível.", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "A captura de tela não foi autorizada.", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     @Deprecated("Deprecated in Android")
