@@ -155,7 +155,6 @@ class MainActivity : Activity() {
                     Toast.makeText(this@MainActivity, "Resultado registrado.", Toast.LENGTH_SHORT).show()
                 }
             }
-        }
         page.addView(add, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 10; bottomMargin = 10 })
 
         val analysisBox = card("Toque em ANALISAR PADRÕES para avaliar os resultados já registrados.")
@@ -177,7 +176,6 @@ class MainActivity : Activity() {
                 }
                 analysisBox.text = "$summary\\n\\nMOMENTO DE JOGAR: NÃO É POSSÍVEL DETERMINAR. Esses dados descrevem o passado e não indicam quando a próxima rodada vai subir. Não há entrada segura ou previsão confiável."
             }
-        }
         page.addView(analyze, LinearLayout.LayoutParams(-1, 52).apply { bottomMargin = 10 })
         page.addView(analysisBox, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 })
 
@@ -205,7 +203,6 @@ class MainActivity : Activity() {
                     .setPositiveButton("Apagar") { _, _ -> history.clear(); saveHistory(); showAnalyzer() }
                     .show()
             }
-        }
         page.addView(clear, LinearLayout.LayoutParams(-1, 48).apply { topMargin = 14 })
         page.addView(label("Aviso: estatísticas históricas não preveem a próxima rodada. Cada rodada é independente."))
         val scroll = ScrollView(this); scroll.addView(page); content.addView(scroll)
