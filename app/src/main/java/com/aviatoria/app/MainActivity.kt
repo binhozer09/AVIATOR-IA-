@@ -76,9 +76,7 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
-    private fun navButton(label: String, action: () -> Unit) = Button(this).apply {
-        text = label; textSize = 12f; setTextColor(white); setBackgroundColor(Color.TRANSPARENT); setOnClickListener { action() }
-    }
+    private fun navButton(label: String, action: () -> Unit) = actionButton(label, Color.rgb(32, 41, 58), action).apply { elevation = 0f; minHeight = 58 }
 
 
     private fun actionButton(label: String, color: Int, action: () -> Unit): Button {
@@ -137,17 +135,9 @@ class MainActivity : Activity() {
         val captureStatus = card(prefs.getString("capture_status", "Leitor do site pronto.") ?: "Leitura automática desligada.")
         page.addView(captureStatus, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
         page.addView(card(prefs.getString("auto_pattern_status", "A análise automática começará após reconhecer novas rodadas.") ?: "A análise automática começará após reconhecer novas rodadas."), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
-        val capture = Button(this).apply {
-            text = "ATIVAR LEITURA DO SITE"
-            setTextColor(white); setBackgroundColor(green)
-            setOnClickListener { domReadingEnabled = true; webView?.let { installDomReader(it) }; captureStatus.text = "Leitor do site ativado." }
-        }
+        val capture = actionButton("▶  Ativar leitura do site", Color.rgb(18, 132, 96)) { domReadingEnabled = true; webView?.let { installDomReader(it) }; captureStatus.text = "Leitor do site ativado." }
         page.addView(capture, LinearLayout.LayoutParams(-1, 50).apply { bottomMargin = 6 })
-        val stopCapture = Button(this).apply {
-            text = "PARAR LEITURA DO SITE"
-            setTextColor(white); setBackgroundColor(Color.DKGRAY)
-            setOnClickListener { domReadingEnabled = false; captureStatus.text = "Leitor do site pausado." }
-        }
+        val stopCapture = actionButton("Ⅱ  Pausar leitura", Color.rgb(62, 72, 91)) { domReadingEnabled = false; captureStatus.text = "Leitor do site pausado." }
         page.addView(stopCapture, LinearLayout.LayoutParams(-1, 46).apply { bottomMargin = 10 })
         val input = EditText(this).apply {
             hint = "Ex.: 2,45"; setHintTextColor(muted); setTextColor(white); textSize = 18f
@@ -155,9 +145,7 @@ class MainActivity : Activity() {
             setPadding(14, 12, 14, 12); setBackgroundColor(panel)
         }
         page.addView(input, LinearLayout.LayoutParams(-1, 54))
-        val add = Button(this).apply {
-            text = "ADICIONAR RESULTADO"; setTextColor(white); setBackgroundColor(red)
-            setOnClickListener {
+        val add = actionButton("＋  Adicionar resultado", Color.rgb(181, 43, 59)) {
                 val value = input.text.toString().trim().replace(',', '.').toDoubleOrNull()
                 if (value == null || value < 1.0 || value > 1_000_000.0) {
                     Toast.makeText(this@MainActivity, "Digite um multiplicador válido (mínimo 1,00x).", Toast.LENGTH_SHORT).show()
@@ -171,10 +159,7 @@ class MainActivity : Activity() {
         page.addView(add, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 10; bottomMargin = 10 })
 
         val analysisBox = card("Toque em ANALISAR PADRÕES para avaliar os resultados já registrados.")
-        val analyze = Button(this).apply {
-            text = "ANALISAR PADRÕES"
-            setTextColor(white); setBackgroundColor(green)
-            setOnClickListener {
+        val analyze = actionButton("⌁  Analisar padrões", Color.rgb(30, 113, 153)) {
                 val sample = history.takeLast(20)
                 val below2 = sample.count { it < 2.0 }
                 val from2to5 = sample.count { it >= 2.0 && it < 5.0 }
@@ -212,9 +197,7 @@ class MainActivity : Activity() {
             }
             page.addView(grid)
         }
-        val clear = Button(this).apply {
-            text = "LIMPAR HISTÓRICO"; setTextColor(white); setBackgroundColor(Color.DKGRAY)
-            setOnClickListener {
+        val clear = actionButton("Limpar histórico", Color.rgb(62, 72, 91)) {
                 android.app.AlertDialog.Builder(this@MainActivity)
                     .setTitle("Apagar histórico?")
                     .setMessage("Todos os multiplicadores salvos neste aparelho serão removidos.")
@@ -320,19 +303,8 @@ class MainActivity : Activity() {
         metrics.addView(statsCard, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 6 })
         panelWrap.addView(metrics)
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(Button(this).apply {
-            text = "▶  ATIVAR LEITURA"; textSize = 11f; isAllCaps = false
-            setTextColor(white); background = rounded(red, 14); setOnClickListener { domReadingEnabled = true; webView?.let { installDomReader(it) }; overlayStatus?.text = "Leitor do site ativado." }
-        }, LinearLayout.LayoutParams(0, 48, 1f).apply { rightMargin = 5 })
-        actions.addView(Button(this).apply {
-            text = "■  PARAR"; textSize = 11f; isAllCaps = false
-            setTextColor(white); background = rounded(Color.rgb(61, 69, 84), 14)
-            setOnClickListener {
-                domReadingEnabled = false
-                overlayStatus?.text = "Leitor do site pausado."
-                overlayHandler.postDelayed({ refreshGameOverlay() }, 500)
-            }
-        }, LinearLayout.LayoutParams(0, 48, 0.72f).apply { leftMargin = 5 })
+        actions.addView(actionButton("▶  Ativar leitura", Color.rgb(190, 43, 62)) { domReadingEnabled = true; webView?.let { installDomReader(it) }; overlayStatus?.text = "Leitor do site ativado." }.apply { textSize = 11f; minHeight = (50 * resources.displayMetrics.density).roundToInt() }, LinearLayout.LayoutParams(0, 50, 1f).apply { rightMargin = 5 })
+        actions.addView(actionButton("Ⅱ  Pausar", Color.rgb(61, 69, 84)) { domReadingEnabled = false; overlayStatus?.text = "Leitor do site pausado."; overlayHandler.postDelayed({ refreshGameOverlay() }, 500) }.apply { textSize = 11f; minHeight = (50 * resources.displayMetrics.density).roundToInt() }, LinearLayout.LayoutParams(0, 50, 0.72f).apply { leftMargin = 5 })
         panelWrap.addView(actions)
         panelWrap.addView(TextView(this).apply {
             text = "Padrões históricos são descritivos; não prevêem a próxima rodada."
