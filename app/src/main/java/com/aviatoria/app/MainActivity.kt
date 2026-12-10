@@ -106,7 +106,8 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
     }
-\n    private fun baseScreen(): LinearLayout {
+
+    private fun baseScreen(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(16, 16, 16, 20); setBackgroundColor(bg)
         }
