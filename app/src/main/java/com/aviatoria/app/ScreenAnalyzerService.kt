@@ -40,6 +40,9 @@ class ScreenAnalyzerService : Service() {
     private var processing = false
     private var lastFirstMultiplier: String? = null
     private var lastSignature = ""
+    private var candidateSignature = ""
+    private var candidateFirst = ""
+    private var candidateRepeats = 0
     private var lastProcessedAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -143,14 +146,26 @@ class ScreenAnalyzerService : Service() {
                         saveStatus("Faixa localizada. Aguardando a próxima rodada para registrar um novo multiplicador.")
                         return@addOnSuccessListener
                     }
-                    if (signature != lastSignature && first != lastFirstMultiplier) {
-                        appendMultiplier(first.toDouble())
-                        lastFirstMultiplier = first
-                        saveStatus("Multiplicador reconhecido: ${first}x. Resultados novos são salvos automaticamente.")
-                    } else if (lastSignature.isEmpty()) {
-                        lastFirstMultiplier = first
+                    if (signature == lastSignature) {
+                        candidateSignature = ""
+                        candidateRepeats = 0
+                    } else {
+                        if (candidateSignature == signature) {
+                            candidateRepeats++
+                        } else {
+                            candidateSignature = signature
+                            candidateFirst = first
+                            candidateRepeats = 1
+                        }
+                        if (candidateRepeats >= 2) {
+                            appendMultiplier(candidateFirst.toDouble())
+                            lastFirstMultiplier = candidateFirst
+                            lastSignature = candidateSignature
+                            saveStatus("Multiplicador reconhecido: ${candidateFirst}x. Resultado salvo automaticamente.")
+                            candidateSignature = ""
+                            candidateRepeats = 0
+                        }
                     }
-                    lastSignature = signature
                 }
             }
             .addOnFailureListener { saveStatus("A faixa ainda não foi reconhecida. Mantenha os multiplicadores visíveis.") }
