@@ -112,7 +112,34 @@ class MainActivity : Activity() {
                 }
             }
         }
-        page.addView(add, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 10; bottomMargin = 14 })
+        page.addView(add, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 10; bottomMargin = 10 })
+
+        val analysisBox = card("Toque em ANALISAR PADRÕES para avaliar os resultados já registrados.")
+        val analyze = Button(this).apply {
+            text = "ANALISAR PADRÕES"
+            setTextColor(white); setBackgroundColor(green)
+            setOnClickListener {
+                val sample = history.takeLast(20)
+                val below2 = sample.count { it < 2.0 }
+                val from2to5 = sample.count { it >= 2.0 && it < 5.0 }
+                val from5 = sample.count { it >= 5.0 }
+                val lowRate = if (sample.isEmpty()) 0 else (below2 * 100 / sample.size)
+                val streak = sample.asReversed().takeWhile { it < 2.0 }.size
+                val summary = if (sample.size < 5) {
+                    "Poucos dados: registre pelo menos 5 rodadas para ver um resumo."
+                } else {
+                    "Últimas ${sample.size} rodadas:\\n" +
+                    "• Abaixo de 2,00x: $below2 ($lowRate%)\\n" +
+                    "• De 2,00x a 4,99x: $from2to5\\n" +
+                    "• 5,00x ou mais: $from5\\n" +
+                    "• Sequência atual abaixo de 2,00x: $streak"
+                }
+                analysisBox.text = "$summary\\n\\nMOMENTO DE JOGAR: NÃO É POSSÍVEL DETERMINAR. Esses dados descrevem o passado e não indicam quando a próxima rodada vai subir. Não há entrada segura ou previsão confiável."
+            }
+        }
+        page.addView(analyze, LinearLayout.LayoutParams(-1, 52).apply { bottomMargin = 10 })
+        page.addView(analysisBox, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 })
+
         val last = history.takeLast(100)
         val average = if (last.isEmpty()) 0.0 else last.average()
         val high = last.count { it >= 10.0 }
