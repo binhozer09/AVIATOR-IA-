@@ -50,8 +50,8 @@ class ScreenAnalyzerService : Service() {
             return START_NOT_STICKY
         }
         val code = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
-        val data = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-                   else @Suppress("DEPRECATION") intent?.getParcelableExtra(EXTRA_RESULT_DATA)
+        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+                   else intent?.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
         if (data == null) { stopSelf(); return START_NOT_STICKY }
         createNotificationChannel()
         val notification = NotificationCompat.Builder(this, CHANNEL)
@@ -137,6 +137,12 @@ class ScreenAnalyzerService : Service() {
                 if (ordered.isNotEmpty()) {
                     val signature = ordered.joinToString("|")
                     val first = ordered.first()
+                    if (lastSignature.isEmpty()) {
+                        lastSignature = signature
+                        lastFirstMultiplier = first
+                        saveStatus("Faixa localizada. Aguardando a próxima rodada para registrar um novo multiplicador.")
+                        return@addOnSuccessListener
+                    }
                     if (signature != lastSignature && first != lastFirstMultiplier) {
                         appendMultiplier(first.toDouble())
                         lastFirstMultiplier = first
