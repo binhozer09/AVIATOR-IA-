@@ -141,6 +141,7 @@ class MainActivity : Activity() {
         page.addView(title("Análise estatística"))
         page.addView(label("Leitura automática do conteúdo do site aberto no WebView. Não grava a tela."))
         val captureStatus = card(prefs.getString("capture_status", "Leitor do site pronto.") ?: "Leitura automática desligada.")
+        readerStatusView = captureStatus
         page.addView(captureStatus, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
         page.addView(card(prefs.getString("auto_pattern_status", "A análise automática começará após reconhecer novas rodadas.") ?: "A análise automática começará após reconhecer novas rodadas."), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
         val capture = actionButton("▶  Ativar leitura do site", Color.rgb(18, 132, 96)) { domReadingEnabled = true; webView?.let { installDomReader(it) }; captureStatus.text = "Leitor do site ativado." }
@@ -213,7 +214,12 @@ class MainActivity : Activity() {
             }
         page.addView(clear, LinearLayout.LayoutParams(-1, 48).apply { topMargin = 14 })
         page.addView(label("Aviso: estatísticas históricas não preveem a próxima rodada. Cada rodada é independente."))
-        val scroll = ScrollView(this); scroll.addView(page); content.addView(scroll)
+        // Mantém o WebView interno anexado e executando mesmo quando o usuário abre o analisador.
+        if (prefs.getBoolean("reader_consent", false) && webView != null) {
+            (webView?.parent as? android.view.ViewGroup)?.removeView(webView)
+            content.addView(webView, 0, FrameLayout.LayoutParams(-1, -1))
+        }
+        val scroll = ScrollView(this); scroll.addView(page); content.addView(scroll, FrameLayout.LayoutParams(-1, -1))
     }
 
     private fun fmt(v: Double) = String.format(Locale.US, "%.2f", v)
