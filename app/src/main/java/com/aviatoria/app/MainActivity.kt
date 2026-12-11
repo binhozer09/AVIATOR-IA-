@@ -215,9 +215,10 @@ class MainActivity : Activity() {
         page.addView(clear, LinearLayout.LayoutParams(-1, 48).apply { topMargin = 14 })
         page.addView(label("Aviso: estatísticas históricas não preveem a próxima rodada. Cada rodada é independente."))
         // Mantém o WebView interno anexado e executando mesmo quando o usuário abre o analisador.
-        if (prefs.getBoolean("reader_consent", false) && webView != null) {
-            (webView?.parent as? android.view.ViewGroup)?.removeView(webView)
-            content.addView(webView, 0, FrameLayout.LayoutParams(-1, -1))
+        val backgroundReader = webView
+        if (prefs.getBoolean("reader_consent", false) && backgroundReader != null) {
+            (backgroundReader.parent as? android.view.ViewGroup)?.removeView(backgroundReader)
+            content.addView(backgroundReader, 0, FrameLayout.LayoutParams(-1, -1))
         }
         val scroll = ScrollView(this); scroll.addView(page); content.addView(scroll, FrameLayout.LayoutParams(-1, -1))
     }
