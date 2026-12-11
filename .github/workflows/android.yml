@@ -2,7 +2,7 @@ name: Android APK # Screen OCR build
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "teste-leitor-visual-oculto" ]
 permissions:
   contents: read
 jobs:
