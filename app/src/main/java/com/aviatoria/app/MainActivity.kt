@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private var overlayLatest: TextView? = null
     private var overlayStats: TextView? = null
     private var overlayBanner: TextView? = null
+    private var readerStatusView: TextView? = null
     private val overlayRefreshTask = object : Runnable { override fun run() { refreshGameOverlay(); if (selected == "bet") overlayHandler.postDelayed(this, 500) } }
     private var domReadingEnabled = true
     private var lastDomMultipliers: List<String>? = null
@@ -256,13 +257,17 @@ class MainActivity : Activity() {
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     lastDomMultipliers = null
-                    prefs.edit().putString("capture_status", "Leitor interno carregando a 836BET; procurando a faixa de multiplicadores.").apply()
+                    val message = "Leitor interno carregando a 836BET; procurando a faixa de multiplicadores."
+                    prefs.edit().putString("capture_status", message).apply()
+                    readerStatusView?.text = message
                     refreshGameOverlay()
                 }
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
                     if (domReadingEnabled) installDomReader(view)
-                    prefs.edit().putString("capture_status", "Página carregada no leitor interno; procurando multiplicadores legíveis.").apply()
+                    val message = "Página carregada no leitor interno; procurando multiplicadores legíveis."
+                    prefs.edit().putString("capture_status", message).apply()
+                    readerStatusView?.text = message
                     refreshGameOverlay()
                 }
             }
@@ -304,6 +309,7 @@ class MainActivity : Activity() {
                 "O leitor está aguardando sua autorização para carregar a página interna."
         ), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
         val status = card(prefs.getString("capture_status", "Aguardando autorização do usuário.") ?: "Aguardando autorização do usuário.")
+        readerStatusView = status
         cover.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
         cover.addView(actionButton("▶  Ativar leitura", Color.rgb(18, 132, 96)) {
             if (!prefs.getBoolean("reader_consent", false)) requestReaderConsent()
@@ -498,6 +504,7 @@ class MainActivity : Activity() {
             val safeMessage = message.take(400)
             runOnUiThread {
                 prefs.edit().putString("capture_status", safeMessage).apply()
+                readerStatusView?.text = safeMessage
                 overlayStatus?.text = safeMessage
             }
         }
@@ -509,7 +516,7 @@ class MainActivity : Activity() {
         if (current.isEmpty()) return
         val previous = lastDomMultipliers
         lastDomMultipliers = current
-        if (previous == null) { prefs.edit().putString("capture_status", "Faixa localizada no conteúdo da página; aguardando novas velas.").apply(); return }
+        if (previous == null) { val message = "Faixa localizada no conteúdo da página; aguardando novas velas."; prefs.edit().putString("capture_status", message).apply(); readerStatusView?.text = message; return }
         var overlap = minOf(previous.size, current.size)
         while (overlap > 0 && previous.takeLast(overlap) != current.take(overlap)) overlap--
         val additions = if (overlap > 0) current.drop(overlap) else if (current.lastOrNull() != previous.lastOrNull()) listOf(current.last()) else emptyList()
@@ -520,7 +527,9 @@ class MainActivity : Activity() {
                 val recent = history.takeLast(20)
                 val found = hasSimilarDomSequence(history)
                 val now = System.currentTimeMillis()
-                val editor = prefs.edit().putString("capture_status", "Vela coletada do site: " + fmt(value) + "x.").putLong("auto_last_seen", now)
+                val message = "Vela coletada do site: " + fmt(value) + "x."
+                readerStatusView?.text = message
+                val editor = prefs.edit().putString("capture_status", message).putLong("auto_last_seen", now)
                     .putString("auto_pattern_status", "Amostra de " + recent.size + " velas; " + recent.count { it >= 3.0 } + " chegaram a 3,00x ou mais. Estatística histórica, não previsão.")
                     .putBoolean("pattern_banner_active", false).putLong("pattern_banner_until", 0L)
                 if (found) editor.putString("pattern_banner_message", "PADRÃO HISTÓRICO DETECTADO")
