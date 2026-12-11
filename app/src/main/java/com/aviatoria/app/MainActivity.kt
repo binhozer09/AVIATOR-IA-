@@ -227,6 +227,12 @@ class MainActivity : Activity() {
             android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(created, true)
             created.addJavascriptInterface(DomBridge(), "AviatorDOM")
             created.webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    lastDomMultipliers = null
+                    prefs.edit().putString("capture_status", "Página carregando; aguardando leitura verificável do histórico.").apply()
+                    refreshGameOverlay()
+                }
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
                     installDomReader(view)
@@ -262,7 +268,7 @@ class MainActivity : Activity() {
             text = "AVIATOR IA  •  ANALISADOR"; textSize = 13f; setTextColor(white); setTypeface(null, android.graphics.Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(TextView(this).apply {
-            text = "● AO VIVO"; textSize = 10f; setTextColor(green); setTypeface(null, android.graphics.Typeface.BOLD)
+            text = "● LEITOR DOM"; textSize = 10f; setTextColor(green); setTypeface(null, android.graphics.Typeface.BOLD)
         })
         panelWrap.addView(top)
         overlayBanner = TextView(this).apply {
@@ -399,7 +405,17 @@ class MainActivity : Activity() {
     }
 
     private inner class DomBridge {
-        @JavascriptInterface fun onMultipliers(json: String) { runOnUiThread { acceptDomMultipliers(json) } }
+        @JavascriptInterface fun onMultipliers(json: String) {
+            runOnUiThread { acceptDomMultipliers(json) }
+        }
+
+        @JavascriptInterface fun onDiagnostic(message: String) {
+            val safeMessage = message.take(400)
+            runOnUiThread {
+                prefs.edit().putString("capture_status", safeMessage).apply()
+                overlayStatus?.text = safeMessage
+            }
+        }
     }
 
     private fun acceptDomMultipliers(json: String) {
