@@ -45,6 +45,12 @@ class MainActivity : Activity() {
         loadHistory()
         buildShell()
         showBet()
+        if (prefs.getBoolean("reader_consent", false)) {
+            domReadingEnabled = true
+            startHiddenReader()
+        } else {
+            requestReaderConsent()
+        }
     }
 
     private fun loadHistory() {
@@ -211,10 +217,30 @@ class MainActivity : Activity() {
 
     private fun fmt(v: Double) = String.format(Locale.US, "%.2f", v)
 
+    private fun requestReaderConsent() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Ativar leitor interno")
+            .setMessage("O AVIATOR IA pode carregar a página 836BET em uma janela interna que fica coberta pela interface do aplicativo. O leitor examina apenas textos que a própria página disponibiliza; não grava vídeo nem consulta APIs externas. O usuário pode pausar a leitura a qualquer momento. Deseja ativar?")
+            .setCancelable(false)
+            .setNegativeButton("Agora não") { _, _ ->
+                domReadingEnabled = false
+                prefs.edit().putString("capture_status", "Leitor desativado: autorização não concedida.").apply()
+                showBet()
+            }
+            .setPositiveButton("Permitir leitura") { _, _ ->
+                prefs.edit().putBoolean("reader_consent", true).apply()
+                domReadingEnabled = true
+                startHiddenReader()
+                showBet()
+            }
+            .show()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
-    private fun showBet() {
-        content.removeAllViews()
-        val web = webView ?: WebView(this).also { created ->
+    private fun startHiddenReader() {
+        if (!prefs.getBoolean("reader_consent", false)) return
+        if (webView == null) {
+            val created = WebView(this)
             webView = created
             created.settings.javaScriptEnabled = true
             created.settings.domStorageEnabled = true
@@ -230,26 +256,85 @@ class MainActivity : Activity() {
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     lastDomMultipliers = null
-                    prefs.edit().putString("capture_status", "Página carregando; aguardando leitura verificável do histórico.").apply()
+                    prefs.edit().putString("capture_status", "Leitor interno carregando a 836BET; procurando a faixa de multiplicadores.").apply()
                     refreshGameOverlay()
                 }
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
-                    installDomReader(view)
+                    if (domReadingEnabled) installDomReader(view)
+                    prefs.edit().putString("capture_status", "Página carregada no leitor interno; procurando multiplicadores legíveis.").apply()
+                    refreshGameOverlay()
                 }
             }
             created.webChromeClient = WebChromeClient()
-            created.loadUrl("https://www.836bet13.com/?id=290231265")
         }
-        // Reutiliza a mesma página para preservar login, cookies e navegação.
-        (web.parent as? android.view.ViewGroup)?.removeView(web)
+        val current = webView ?: return
+        if (current.url.isNullOrBlank()) {
+            prefs.edit().putString("capture_status", "Abrindo a página interna da 836BET.").apply()
+            current.loadUrl("https://www.836bet13.com/?id=290231265")
+        } else if (domReadingEnabled) {
+            installDomReader(current)
+        }
+    }
+
+    private fun showBet() {
+        content.removeAllViews()
         val layer = FrameLayout(this)
-        layer.addView(web, FrameLayout.LayoutParams(-1, -1))
-        layer.addView(buildGameOverlay(), FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        if (prefs.getBoolean("reader_consent", false)) {
+            startHiddenReader()
+            webView?.let { web ->
+                (web.parent as? android.view.ViewGroup)?.removeView(web)
+                layer.addView(web, FrameLayout.LayoutParams(-1, -1))
+            }
+        }
+
+        // A página fica carregada e executando sob esta camada opaca; o usuário vê
+        // claramente o estado do leitor e pode abrir a página manualmente se precisar.
+        val cover = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(24, 24, 24, 24)
+            setBackgroundColor(bg)
+        }
+        cover.addView(title("LEITOR INTERNO 836BET"))
+        cover.addView(card(
+            if (prefs.getBoolean("reader_consent", false))
+                "A página está carregada em segundo plano. O leitor procura multiplicadores no conteúdo textual disponibilizado pelo site."
+            else
+                "O leitor está aguardando sua autorização para carregar a página interna."
+        ), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+        val status = card(prefs.getString("capture_status", "Aguardando autorização do usuário.") ?: "Aguardando autorização do usuário.")
+        cover.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+        cover.addView(actionButton("▶  Ativar leitura", Color.rgb(18, 132, 96)) {
+            if (!prefs.getBoolean("reader_consent", false)) requestReaderConsent()
+            else {
+                domReadingEnabled = true
+                startHiddenReader()
+                webView?.let { installDomReader(it) }
+                prefs.edit().putString("capture_status", "Leitura ativada; aguardando dados verificáveis da página.").apply()
+                showBet()
+            }
+        }, LinearLayout.LayoutParams(-1, 50).apply { bottomMargin = 8 })
+        cover.addView(actionButton("Ⅱ  Pausar leitura", Color.rgb(62, 72, 91)) {
+            domReadingEnabled = false
+            prefs.edit().putString("capture_status", "Leitura pausada pelo usuário.").apply()
+            status.text = "Leitura pausada pelo usuário."
+        }, LinearLayout.LayoutParams(-1, 48).apply { bottomMargin = 8 })
+        cover.addView(actionButton("◉  Mostrar site temporariamente", Color.rgb(30, 113, 153)) {
+            if (webView == null) startHiddenReader()
+            val web = webView
+            if (web != null) {
+                (web.parent as? android.view.ViewGroup)?.removeView(web)
+                content.removeAllViews()
+                content.addView(web, FrameLayout.LayoutParams(-1, -1))
+            } else {
+                Toast.makeText(this, "A página interna ainda não foi carregada.", Toast.LENGTH_SHORT).show()
+            }
+        }, LinearLayout.LayoutParams(-1, 48).apply { bottomMargin = 12 })
+        cover.addView(label("A leitura só será confirmada quando o site fornecer multiplicadores reais. Se o jogo desenhar os números em canvas ou em conteúdo protegido, o status informará a limitação."))
+        layer.addView(cover, FrameLayout.LayoutParams(-1, -1))
         content.addView(layer, FrameLayout.LayoutParams(-1, -1))
         refreshGameOverlay()
-        overlayHandler.removeCallbacks(overlayRefreshTask)
-        overlayHandler.postDelayed(overlayRefreshTask, 700)
     }
 
     private fun buildGameOverlay(): View {
