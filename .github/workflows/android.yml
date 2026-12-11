@@ -2,7 +2,7 @@ name: Android APK # Screen OCR build
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/internal-hidden-reader" ]
 permissions:
   contents: read
 jobs:
