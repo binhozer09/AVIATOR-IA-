@@ -431,9 +431,9 @@ class MainActivity : Activity() {
           var stableCount = 0;
           var scanQueued = false;
           var lastScan = 0;
-          function visible(el){
-            if(!el || !el.getBoundingClientRect) return false;
-            var r=el.getBoundingClientRect(), st=getComputedStyle(el);
+          function visible(el, win){
+            if(!el || !el.getBoundingClientRect || !win) return false;
+            var r=el.getBoundingClientRect(), st=win.getComputedStyle(el);
             return r.width>0 && r.height>0 && st.display!=='none' && st.visibility!=='hidden' && Number(st.opacity)!==0;
           }
           function extract(text){
@@ -450,29 +450,39 @@ class MainActivity : Activity() {
             if(now-lastScan<900) return;
             lastScan=now;
             try{
-              var nodes=document.querySelectorAll('[class],[id],[data-testid],[aria-label],li');
-              var best=null, bestScore=Infinity, bestVals=[];
-              for(var i=0;i<nodes.length;i++){
-                var el=nodes[i];
-                if(!visible(el)) continue;
-                // Só considera regiões pequenas e visíveis; evita ler o texto inteiro da página.
-                var txt=(el.innerText||el.textContent||'').trim();
-                if(txt.length<8 || txt.length>650) continue;
-                var vals=extract(txt);
-                if(vals.length<3 || vals.length>45) continue;
-                // Prefere o menor contêiner que contenha uma lista de resultados.
-                var score=txt.length + Math.abs(vals.length-12)*5;
-                if(score<bestScore){best=el;bestScore=score;bestVals=vals;}
+              var docs=[document], frameEls=document.querySelectorAll('iframe'), inaccessibleFrames=0;
+              for(var fi=0;fi<frameEls.length;fi++){
+                try{
+                  var frameDoc=frameEls[fi].contentDocument;
+                  if(frameDoc && frameDoc.documentElement) docs.push(frameDoc);
+                  else inaccessibleFrames++;
+                }catch(_){inaccessibleFrames++;}
               }
-              var frames=document.querySelectorAll('iframe').length;
-              var canvases=document.querySelectorAll('canvas').length;
+              var best=null, bestScore=Infinity, bestVals=[], canvases=0;
+              for(var di=0;di<docs.length;di++){
+                var doc=docs[di], win=doc.defaultView||window;
+                canvases+=doc.querySelectorAll('canvas').length;
+                var nodes=doc.querySelectorAll('[class],[id],[data-testid],[aria-label],li');
+                for(var i=0;i<nodes.length;i++){
+                  var el=nodes[i];
+                  if(!visible(el,win)) continue;
+                  // Examina somente contêineres visíveis e de tamanho limitado.
+                  var txt=(el.innerText||el.textContent||'').trim();
+                  if(txt.length<8 || txt.length>650) continue;
+                  var vals=extract(txt);
+                  if(vals.length<3 || vals.length>45) continue;
+                  var score=txt.length + Math.abs(vals.length-12)*5;
+                  if(score<bestScore){best=el;bestScore=score;bestVals=vals;}
+                }
+              }
+              var frames=frameEls.length;
               if(!best){
-                var reason=frames>0
-                  ? 'Não encontrei multiplicadores no DOM principal. O jogo pode estar dentro de iframe; conteúdo de outra origem não pode ser lido pelo JavaScript da página.'
+                var reason=(inaccessibleFrames>0)
+                  ? 'Não encontrei a faixa em textos acessíveis. Há iframe(s) de outra origem ou sem acesso; o Android/WebView bloqueia a leitura desse conteúdo.'
                   : (canvases>0
-                    ? 'Não encontrei multiplicadores em texto. A área do jogo parece usar canvas; o leitor DOM não consegue extrair texto desenhado no canvas.'
+                    ? 'Não encontrei multiplicadores em texto. A área do jogo pode usar canvas; números desenhados não são expostos ao leitor DOM.'
                     : 'Página carregada, mas ainda não encontrei uma lista legível de multiplicadores.');
-                if(window.AviatorDOM) AviatorDOM.onDiagnostic(reason+' Iframes: '+frames+'; canvas: '+canvases+'.');
+                if(window.AviatorDOM) AviatorDOM.onDiagnostic(reason+' Iframes: '+frames+'; quadros acessíveis: '+docs.length+'; canvas: '+canvases+'.');
                 lastCandidate=''; stableCount=0;
                 return;
               }
